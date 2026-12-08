@@ -1,27 +1,31 @@
-// Deploy op dezelfde server: de bestaande map is een git-clone met .env en data/ erin,
-// dus die blijven staan; alleen de code wordt bijgewerkt en de container herbouwd.
+// Bij elke push: app/ + docker-compose.yml naar de server kopiëren en de container opnieuw bouwen.
+// Nodig in Jenkins: plugin "SSH Agent" + SSH-credential 'portfolio-deploy' (zelfde key als portfolio).
+// Nodig op de server: rsync, docker compose, app/.env en het netwerk 'proxy-dashboard'.
 pipeline {
-    agent any
+  agent any
 
-    environment {
-        DEPLOY_DIR = '/home/jason/dashboard' // pas aan naar de map met docker-compose.yml op de server
+  environment {
+    DEPLOY_HOST = 'jason@192.168.0.157'
+    DEPLOY_DIR  = '/home/jason/dashboard'
+  }
+
+  stages {
+    stage('Check') {
+      steps {
+        sh 'test -s docker-compose.yml && test -d app'
+      }
     }
-
-    // shortcut: pollen elke 5 min, zodat Jenkins niet vanaf internet bereikbaar moet zijn; overstappen op een GitHub-webhook als je direct wilt deployen
-    triggers { pollSCM('H/5 * * * *') }
-
-    options { disableConcurrentBuilds() }
-
-    stages {
-        stage('Deploy') {
-            steps {
-                sh '''
-                    cd "$DEPLOY_DIR"
-                    git pull --ff-only
-                    docker compose up -d --build
-                    docker image prune -f
-                '''
-            }
+    stage('Deploy') {
+      steps {
+        sshagent(credentials: ['portfolio-deploy']) {
+          sh '''
+            SSH="ssh -p 666 -o StrictHostKeyChecking=accept-new"
+            $SSH "$DEPLOY_HOST" "mkdir -p '$DEPLOY_DIR'"
+            rsync -az --delete --exclude='.env' --exclude='/app/data/' -e "$SSH" app docker-compose.yml "$DEPLOY_HOST:$DEPLOY_DIR/"
+            $SSH "$DEPLOY_HOST" "cd '$DEPLOY_DIR' && docker compose up -d --build"
+          '''
         }
+      }
     }
+  }
 }
