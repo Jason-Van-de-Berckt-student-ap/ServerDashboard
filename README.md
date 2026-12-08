@@ -1,6 +1,6 @@
 # Server Dashboard
 
-Zelfgebouwd beheerdashboard voor mijn Debian-homeserver: monitoring, beheer en beveiliging op één plek, bereikbaar via de browser en installeerbaar als PWA.
+Zelfgebouwd beheerder dashboard voor mijn Debian-homeserver: monitoring, beheer en beveiliging op één plek, bereikbaar via de browser en installeerbaar als PWA.
 
 ## Functies
 
