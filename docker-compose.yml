@@ -1,0 +1,30 @@
+services:
+  dashboard:
+    build: ./app
+    container_name: server-dashboard
+    restart: always
+    privileged: true # Nodig voor systeembeheer (reboot/shutdown, SMART, systemctl)
+    volumes:
+      # Toegang tot docker socket voor containerbeheer en update-check
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Root van de host (read-only) voor Trivy-scan, schijfgebruik en reboot via chroot
+      - /:/mnt/host:ro
+      # Blijvende data: metrics-historie, audit-log, scanresultaten en Trivy-cache
+      - ./data:/data
+    pid: host # Zorgt ervoor dat psutil de host-processen ziet en /proc/1/net/dev het host-netwerk
+    # Geen gepubliceerde poort meer: nginx-proxy-manager bereikt het dashboard
+    # via het gedeelde Docker-netwerk op http://server-dashboard:5000.
+    # Voor lokaal testen kun je tijdelijk toevoegen:
+    #   ports: ["127.0.0.1:45000:5000"]
+    networks:
+      - proxy-dashboard
+    environment:
+      - TZ=Europe/Brussels
+      # Syncthing-webinterface luistert alleen op de host-kant van proxy_default
+      - SYNCTHING_URL=http://172.20.0.1:8384
+    env_file: ./app/.env
+
+networks:
+  proxy-dashboard:
+    name: proxy-dashboard
+    external: true

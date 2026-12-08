@@ -1,0 +1,14 @@
+# Secrets en serverdata blijven op de server
+.env
+data/
+
+# Build- en Python-rommel
+__pycache__/
+*.pyc
+app/static/css/app.css
+
+# Lokale tooling en privé-notities
+.github/modernize/
+Idee.md
+plan.md
+voorstel.md

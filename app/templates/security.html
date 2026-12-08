@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block title %}Beveiliging · Server Dashboard{% endblock %}
+{% block content %}
+    <section class="card" aria-labelledby="scan-title">
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+            <div>
+                <h2 class="text-xl font-bold text-red-400" id="scan-title">Trivy-systeemscan</h2>
+                <p class="text-gray-400 text-sm mt-1">Scant de Debian-pakketten en software op de host op bekende CVE's (HIGH/CRITICAL).</p>
+                <p id="scanInfo" class="text-gray-500 text-xs mt-1"></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button data-action="scan-start" data-kind="host" class="scan-btn bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-4 rounded-lg transition shadow-lg">Host scannen</button>
+                <button data-action="scan-start" data-kind="images" class="scan-btn bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg transition">Images scannen</button>
+                <button data-action="scan-start" data-kind="all" class="scan-btn bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg transition">Alles</button>
+            </div>
+        </div>
+
+        <div id="scanStatus" class="hidden">
+            <div class="flex flex-col items-center justify-center py-12">
+                <div class="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-red-500 mb-4"></div>
+                <p class="text-gray-300 font-mono animate-pulse text-center">Bezig met scannen... Dit kan even duren. Je mag deze pagina gerust sluiten.</p>
+                <p id="scanProgress" class="text-gray-500 text-xs font-mono mt-2 text-center break-all"></p>
+            </div>
+        </div>
+
+        <div id="scanSummary" class="mb-4"></div>
+        <div id="scanResults" class="hidden space-y-2 overflow-y-auto max-h-[560px] pr-1"></div>
+        <p id="scanCount" class="text-xs text-gray-500 mt-2"></p>
+
+        <details class="mt-6 text-sm">
+            <summary class="cursor-pointer text-gray-400 hover:text-white">Scanhistorie</summary>
+            <div id="scanHistory" class="mt-2 overflow-x-auto"></div>
+        </details>
+    </section>
+
+    <section class="card scroll-mt-4" id="images" aria-labelledby="images-title">
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+            <div>
+                <h2 class="card-title" id="images-title">Container-images</h2>
+                <p id="imagesInfo" class="text-gray-500 text-xs mt-1"></p>
+            </div>
+        </div>
+        <div id="imagesSummary" class="mb-3"></div>
+        <div id="imagesList" class="space-y-2 overflow-y-auto max-h-[560px] pr-1"><div class="text-gray-500 text-sm">Laden...</div></div>
+    </section>
+
+    <section class="card" aria-labelledby="ssh-title">
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+            <h2 class="card-title" id="ssh-title">SSH (laatste 7 dagen)</h2>
+            <button data-action="ssh-refresh" class="text-gray-400 hover:text-white" title="Verversen" aria-label="Verversen">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            </button>
+        </div>
+        <div id="ssh"><div class="text-gray-500 text-sm">Laden...</div></div>
+    </section>
+
+    <section class="card" aria-labelledby="audit-title">
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+            <h2 class="card-title" id="audit-title">Logboek (audit)</h2>
+            <input type="search" id="audit-filter" data-change="audit-filter" placeholder="Filter..." class="bg-gray-900 border border-gray-600 rounded-lg px-3 py-1 text-sm text-white">
+        </div>
+        <div id="audit" class="overflow-x-auto max-h-[500px] overflow-y-auto"><div class="text-gray-500 text-sm">Laden...</div></div>
+    </section>
+{% endblock %}
+{% block scripts %}
+    <script src="{{ asset('js/security.js') }}"></script>
+{% endblock %}

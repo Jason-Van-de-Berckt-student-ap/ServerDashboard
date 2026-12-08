@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Bronbestand. app.css wordt hieruit gebouwd door de Tailwind CLI (zie Dockerfile). */
+
+@layer components {
+    .card { @apply bg-gray-800 rounded-2xl p-6 shadow-lg border border-gray-700 transition-colors duration-300; }
+    .card-title { @apply text-gray-400 text-sm font-semibold uppercase tracking-wider; }
+    .range-btn, .sort-btn { @apply px-3 py-1 rounded-md text-gray-400 hover:text-white transition; }
+    .range-btn.active, .sort-btn.active { @apply bg-gray-700 text-white font-semibold; }
+    .log { @apply bg-gray-950 text-gray-300 text-xs font-mono p-3 rounded-lg overflow-auto whitespace-pre-wrap break-all; }
+}
+
+.transition-width { transition: width 0.5s ease-in-out; }
+
+/* Grafieken */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart svg:focus-visible { outline: 2px solid #3987e5; outline-offset: 2px; border-radius: 4px; }
+.chart-tip {
+    position: absolute; pointer-events: none; z-index: 10; min-width: 150px;
+    background: #111827; border: 1px solid #4b5563; border-radius: 8px;
+    padding: 6px 10px; font-size: 12px; color: #d1d5db; box-shadow: 0 4px 12px rgb(0 0 0 / 0.4);
+}
+.chart-swatch, .legend-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.legend-1 { background: #3987e5; }
+.legend-2 { background: #d95926; }
+
+/* Netwerkkaart */
+.netmap svg.nm-svg { display: block; max-width: none; height: auto; font-family: inherit; }
+.nm-header { fill: #6b7280; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.nm-frame rect { fill: rgb(17 24 39 / 0.5); stroke: #374151; stroke-dasharray: 4 4; }
+.nm-frame text { fill: #9ca3af; font-size: 11px; font-weight: 600; }
+.nm-node { cursor: pointer; outline: none; }
+.nm-box { fill: #111827; stroke: #4b5563; stroke-width: 1; transition: stroke 0.2s; }
+.nm-node:hover .nm-box, .nm-node:focus-visible .nm-box { stroke: #d1d5db; }
+.nm-node-hl .nm-box { stroke: #9ca3af; stroke-width: 1.5; }
+.nm-selected .nm-box { stroke: #ffffff; stroke-width: 2; }
+.nm-label { fill: #f3f4f6; font-size: 12px; font-weight: 600; }
+.nm-sub { fill: #9ca3af; font-size: 10px; }
+.nm-status-up { fill: #22c55e; }
+.nm-status-down { fill: #ef4444; }
+.nm-edge { fill: none; stroke-width: 1.8; opacity: 0.75; transition: opacity 0.2s; }
+.nm-edge-cf { stroke: #f6821f; }
+.nm-edge-direct { stroke: #3987e5; }
+.nm-edge-docker { stroke: #22a06b; }
+.nm-edge-host { stroke: #e2b203; }
+.nm-edge-external { stroke: #9ca3af; stroke-dasharray: 2 4; }
+.nm-edge-lan { stroke: #6b7280; stroke-dasharray: 3 5; }
+.nm-edge-member { stroke-width: 1.5; opacity: 0.6; }
+.nm-edge-cf, .nm-edge-direct, .nm-edge-docker, .nm-edge-host { stroke-dasharray: 7 5; animation: nm-flow 1.2s linear infinite; }
+@keyframes nm-flow { to { stroke-dashoffset: -12; } }
+@media (prefers-reduced-motion: reduce) { .nm-edge { animation: none !important; } }
+.nm-focus .nm-node, .nm-focus .nm-edge { opacity: 0.12; }
+.nm-focus .nm-node.nm-on { opacity: 1; }
+.nm-focus .nm-edge.nm-on { opacity: 1; stroke-width: 2.4; }
+.nm-swatch { display: inline-block; width: 18px; height: 0; border-top: 2px solid; }
+.nm-swatch-cf { border-color: #f6821f; }
+.nm-swatch-direct { border-color: #3987e5; }
+.nm-swatch-docker { border-color: #22a06b; }
+.nm-swatch-host { border-color: #e2b203; }
+.nm-swatch-external { border-color: #9ca3af; border-top-style: dotted; }
+.nm-swatch-lan { border-color: #6b7280; border-top-style: dashed; }
+
+/* Modal */
+.modal { width: min(92vw, 520px); }
+.modal.modal-wide { width: min(96vw, 1100px); }
+.modal::backdrop { background: rgb(0 0 0 / 0.6); }
+
+.toast { transition: opacity 0.4s ease; }
+
+/* Scrollbars */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: #111827; }
+::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 5px; border: 2px solid #111827; }
+::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+* { scrollbar-width: thin; scrollbar-color: #4b5563 #111827; }

@@ -1,0 +1,201 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard · Server Dashboard{% endblock %}
+{% block content %}
+    {% set refresh_icon %}<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>{% endset %}
+
+    <!-- Dienstenlinks (zelf te beheren) -->
+    <section class="card" aria-labelledby="links-title">
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+            <h2 class="card-title" id="links-title">Diensten</h2>
+            <div class="flex items-center gap-2">
+                <button data-action="links-edit" id="links-edit-btn" class="px-3 py-1 rounded-lg text-sm text-gray-300 border border-gray-600 hover:bg-gray-700" aria-pressed="false">Bewerken</button>
+                <button data-action="link-add" class="px-3 py-1 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white">+ Toevoegen</button>
+            </div>
+        </div>
+        <div id="links" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"><div class="text-gray-500 text-sm">Laden...</div></div>
+    </section>
+
+    <!-- Live monitoring -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div class="card hover:border-blue-500 relative overflow-hidden">
+            <h2 class="card-title mb-2">Systeem</h2>
+            <div class="text-xl font-bold truncate" id="os-name">Laden...</div>
+            <div class="flex items-center gap-2 mt-4 text-sm text-gray-400">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <span id="os-uptime">...</span>
+            </div>
+            <div class="mt-2 text-xs text-gray-500 font-mono" id="os-arch">...</div>
+            <div class="mt-2 text-xs text-gray-400">Load (1/5/15 min): <span class="font-mono text-gray-200" id="os-load">-</span></div>
+        </div>
+
+        <div class="card hover:border-blue-500">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="card-title">Processor</h2>
+                <span class="text-2xl font-bold text-blue-400" id="cpu-percent">0%</span>
+            </div>
+            <div class="w-full bg-gray-700 rounded-full h-3 mb-4 overflow-hidden">
+                <div id="cpu-bar" class="bg-blue-500 h-3 rounded-full transition-width w-0"></div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-sm text-gray-400">
+                <div class="bg-gray-700/50 p-2 rounded text-center"><span class="block text-white font-bold" id="cpu-cores">-</span> Cores</div>
+                <div class="bg-gray-700/50 p-2 rounded text-center"><span class="block text-white font-bold" id="cpu-threads">-</span> Threads</div>
+                <div class="bg-gray-700/50 p-2 rounded text-center"><span class="block text-white font-bold" id="cpu-temp">-</span> °C</div>
+            </div>
+        </div>
+
+        <div class="card hover:border-purple-500">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="card-title">Geheugen</h2>
+                <span class="text-2xl font-bold text-purple-400" id="mem-percent">0%</span>
+            </div>
+            <div class="relative w-40 h-40 mx-auto my-2">
+                <svg class="w-full h-full transform -rotate-90" viewBox="0 0 160 160">
+                    <circle cx="80" cy="80" r="70" stroke="currentColor" stroke-width="12" fill="transparent" class="text-gray-700" />
+                    <circle cx="80" cy="80" r="70" stroke="currentColor" stroke-width="12" fill="transparent" class="text-purple-500 transition-all duration-500 ease-out" id="mem-circle" stroke-dasharray="440" stroke-dashoffset="440" stroke-linecap="round" />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                    <span class="text-sm text-gray-400">Gebruikt</span>
+                    <span class="font-bold text-white" id="mem-used">0 GB</span>
+                </div>
+            </div>
+            <div class="text-center text-xs text-gray-500 mt-2">Totaal: <span id="mem-total">0 GB</span></div>
+        </div>
+
+        <div class="flex flex-col gap-6">
+            <div class="card flex-1 hover:border-green-500">
+                <div class="flex justify-between items-center mb-2">
+                    <h2 class="card-title">Opslag (root)</h2>
+                    <span class="text-green-400 font-bold" id="disk-percent">0%</span>
+                </div>
+                <div class="w-full bg-gray-700 rounded-full h-2 mb-2">
+                    <div id="disk-bar" class="bg-green-500 h-2 rounded-full transition-width w-0"></div>
+                </div>
+                <div class="flex justify-between text-xs text-gray-400">
+                    <span id="disk-used">0 GB</span>
+                    <a href="/system" class="text-gray-500 hover:text-white">alle schijven →</a>
+                    <span id="disk-total">0 GB</span>
+                </div>
+            </div>
+            <div class="card flex-1 hover:border-yellow-500">
+                <h2 class="card-title mb-4">Netwerk I/O</h2>
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-medium text-gray-300">↓ Download</span>
+                        <span class="font-mono font-bold" id="net-down">0 KB/s</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-medium text-gray-300">↑ Upload</span>
+                        <span class="font-mono font-bold" id="net-up">0 KB/s</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Historie -->
+    <section class="card" aria-labelledby="history-title">
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+            <h2 class="card-title" id="history-title">Historie</h2>
+            <div class="flex bg-gray-900 rounded-lg p-1 text-sm" role="group" aria-label="Periode">
+                <button data-action="history-range" data-range="1h" class="range-btn">1 uur</button>
+                <button data-action="history-range" data-range="24h" class="range-btn">24 uur</button>
+                <button data-action="history-range" data-range="7d" class="range-btn">7 dagen</button>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6">
+            <div><h3 class="text-sm text-gray-300 mb-1">CPU-gebruik (%)</h3><div id="chart-cpu"></div></div>
+            <div><h3 class="text-sm text-gray-300 mb-1">Geheugengebruik (%)</h3><div id="chart-mem"></div></div>
+            <div><h3 class="text-sm text-gray-300 mb-1">CPU-temperatuur (°C)</h3><div id="chart-temp"></div></div>
+            <div>
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                    <h3 class="text-sm text-gray-300">Netwerkverkeer</h3>
+                    <div class="flex gap-3 text-xs text-gray-300" aria-label="Legenda">
+                        <span class="flex items-center gap-1"><span class="legend-swatch legend-1"></span>Download</span>
+                        <span class="flex items-center gap-1"><span class="legend-swatch legend-2"></span>Upload</span>
+                    </div>
+                </div>
+                <div id="chart-net"></div>
+            </div>
+        </div>
+        <details class="mt-4 text-sm" id="history-table-details">
+            <summary class="cursor-pointer text-gray-400 hover:text-white">Toon als tabel</summary>
+            <div id="history-table" class="mt-2 max-h-80 overflow-auto"></div>
+        </details>
+    </section>
+
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Updates -->
+        <section class="card md:col-span-2 hover:border-yellow-500">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="card-title">Container-updates</h2>
+                <button data-action="updates-refresh" id="update-refresh-btn" title="Opnieuw controleren" aria-label="Opnieuw controleren" class="text-gray-400 hover:text-white transition">{{ refresh_icon }}</button>
+            </div>
+            <div id="update-job" class="hidden mb-4"></div>
+            <div id="updates-content" class="text-sm"><div class="text-gray-500 text-center py-4">Laden...</div></div>
+        </section>
+
+        <!-- Containers -->
+        <section class="card hover:border-blue-400 flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="card-title">Docker-containers</h2>
+                <button data-action="containers-refresh" class="text-gray-400 hover:text-white transition" title="Verversen" aria-label="Verversen">{{ refresh_icon }}</button>
+            </div>
+            <div id="containers-list" class="space-y-2 flex-1 overflow-y-auto max-h-[560px] pr-1">
+                <div class="text-gray-500 text-center py-4">Laden...</div>
+            </div>
+        </section>
+
+        <!-- Processen -->
+        <section class="card hover:border-pink-500 flex flex-col">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
+                <h2 class="card-title">Top-processen</h2>
+                <div class="flex items-center gap-2">
+                    <div class="flex bg-gray-900 rounded-lg p-1 text-xs" role="group" aria-label="Sorteren op">
+                        <button data-action="processes-sort" data-sort="mem" class="sort-btn">Geheugen</button>
+                        <button data-action="processes-sort" data-sort="cpu" class="sort-btn">CPU</button>
+                    </div>
+                    <button data-action="processes-refresh" class="text-gray-400 hover:text-white transition" title="Verversen" aria-label="Verversen">{{ refresh_icon }}</button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="text-gray-500 text-xs border-b border-gray-700">
+                            <th class="pb-2">Naam</th>
+                            <th class="pb-2 text-right">PID</th>
+                            <th class="pb-2 text-right">CPU %</th>
+                            <th class="pb-2 text-right">Mem %</th>
+                        </tr>
+                    </thead>
+                    <tbody id="processes-list" class="font-mono text-gray-300">
+                        <tr><td colspan="4" class="text-center py-4 text-gray-500">Laden...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-xs text-gray-500 mt-3">CPU % gemeten over 0,5 s; 100% = één volledige core.</p>
+        </section>
+
+        <!-- Speedtest -->
+        <section class="card md:col-span-2 hover:border-cyan-500">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="card-title">Snelheidstest</h2>
+                <button data-action="speedtest" id="speedtest-btn" class="bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-1 rounded text-sm transition shadow">Start</button>
+            </div>
+            <div id="speedtest-status" class="hidden text-center py-4">
+                <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-white mb-2"></div>
+                <p class="text-cyan-400 animate-pulse text-sm">Verbinding testen... (kan even duren)</p>
+            </div>
+            <div id="speedtest-results" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="flex items-center justify-between p-3 bg-gray-700/30 rounded-lg"><span class="text-gray-400 text-sm">Download</span><span class="text-xl font-bold text-cyan-400 font-mono" id="st-download">- Mbps</span></div>
+                <div class="flex items-center justify-between p-3 bg-gray-700/30 rounded-lg"><span class="text-gray-400 text-sm">Upload</span><span class="text-xl font-bold text-blue-400 font-mono" id="st-upload">- Mbps</span></div>
+                <div class="flex items-center justify-between p-3 bg-gray-700/30 rounded-lg"><span class="text-gray-400 text-sm">Ping</span><span class="text-xl font-bold text-yellow-400 font-mono" id="st-ping">- ms</span></div>
+            </div>
+            <div class="mt-3 text-center text-xs text-gray-500">Server: <span id="st-server" class="text-gray-400">-</span></div>
+        </section>
+    </div>
+{% endblock %}
+{% block scripts %}
+    <script src="{{ asset('js/chart.js') }}"></script>
+    <script src="{{ asset('js/dashboard.js') }}"></script>
+{% endblock %}

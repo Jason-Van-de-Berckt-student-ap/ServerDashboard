@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% block title %}Systeem · Server Dashboard{% endblock %}
+{% block content %}
+    {% set refresh_icon %}<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>{% endset %}
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section class="card" aria-labelledby="storage-title">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="card-title" id="storage-title">Opslag</h2>
+                <button data-action="storage-refresh" class="text-gray-400 hover:text-white" title="SMART opnieuw uitlezen" aria-label="Opnieuw uitlezen">{{ refresh_icon }}</button>
+            </div>
+            <div id="mounts" class="space-y-4"><div class="text-gray-500 text-sm">Laden...</div></div>
+            <h3 class="text-sm font-semibold text-gray-300 mt-6 mb-2">Schijfgezondheid (SMART)</h3>
+            <div id="smart" class="space-y-3"><div class="text-gray-500 text-sm">Laden...</div></div>
+        </section>
+
+        <section class="card" aria-labelledby="apt-title">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="card-title" id="apt-title">Pakketupdates (apt)</h2>
+                <button data-action="apt-refresh" class="text-gray-400 hover:text-white" title="Opnieuw controleren" aria-label="Opnieuw controleren">{{ refresh_icon }}</button>
+            </div>
+            <div id="apt"><div class="text-gray-500 text-sm">Laden...</div></div>
+        </section>
+
+        <section class="card" aria-labelledby="services-title">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="card-title" id="services-title">Services (systemd)</h2>
+                <button data-action="services-refresh" class="text-gray-400 hover:text-white" title="Verversen" aria-label="Verversen">{{ refresh_icon }}</button>
+            </div>
+            <div id="services" class="space-y-2"><div class="text-gray-500 text-sm">Laden...</div></div>
+            <p class="text-xs text-gray-500 mt-3">Alleen services uit <code>SERVICES</code> in <code>.env</code> worden getoond en kunnen beheerd worden.</p>
+        </section>
+
+        <section class="card" aria-labelledby="backup-title">
+            <h2 class="card-title mb-4" id="backup-title">Back-ups</h2>
+            <div id="backups"><div class="text-gray-500 text-sm">Laden...</div></div>
+        </section>
+
+        <section class="card lg:col-span-2" aria-labelledby="ports-title">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="card-title" id="ports-title">Luisterende poorten (TCP)</h2>
+                <div class="flex items-center gap-3">
+                    <label class="text-xs text-gray-400 flex items-center gap-2"><input type="checkbox" data-change="ports-filter" id="ports-public-only"> Alleen publiek</label>
+                    <button data-action="ports-refresh" class="text-gray-400 hover:text-white" title="Verversen" aria-label="Verversen">{{ refresh_icon }}</button>
+                </div>
+            </div>
+            <div id="ports" class="space-y-2 overflow-y-auto max-h-[560px] pr-1"><div class="text-gray-500 text-sm">Laden...</div></div>
+            <p id="ports-summary" class="text-xs text-gray-500 mt-3"></p>
+        </section>
+
+        <section class="card lg:col-span-2" aria-labelledby="cleanup-title">
+            <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+                <div>
+                    <h2 class="card-title" id="cleanup-title">Docker opruimen</h2>
+                    <p class="text-xs text-gray-500 mt-1" id="cleanup-totals"></p>
+                </div>
+                <button data-action="cleanup-refresh" class="text-gray-400 hover:text-white" title="Opnieuw berekenen" aria-label="Opnieuw berekenen">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                </button>
+            </div>
+            <div id="cleanup" class="space-y-2"><div class="text-gray-500 text-sm">Berekenen... (kan even duren)</div></div>
+            <div class="flex flex-wrap items-center justify-between gap-3 mt-4">
+                <p class="text-xs text-gray-500">Volumes worden nooit opgeruimd (daar staat je data in). Beschermde containers blijven altijd staan.</p>
+                <button data-action="cleanup-run" id="cleanup-btn" class="bg-orange-600 hover:bg-orange-500 text-white px-4 py-2 rounded-lg text-sm font-semibold">Opruimen</button>
+            </div>
+        </section>
+
+        <section class="card lg:col-span-2" aria-labelledby="notify-title">
+            <div class="flex flex-wrap justify-between items-center gap-3">
+                <div>
+                    <h2 class="card-title" id="notify-title">Meldingen</h2>
+                    <p class="text-sm text-gray-400 mt-1" id="notify-channels">Laden...</p>
+                    <p class="text-xs text-gray-500 mt-1" id="notify-weekly"></p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button data-action="notify-weekly" class="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded-lg text-sm font-semibold">Weekoverzicht nu sturen</button>
+                    <button data-action="notify-test" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-sm font-semibold">Testmelding sturen</button>
+                </div>
+            </div>
+        </section>
+    </div>
+{% endblock %}
+{% block scripts %}
+    <script src="{{ asset('js/system.js') }}"></script>
+{% endblock %}

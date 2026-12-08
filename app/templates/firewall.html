@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+{% block title %}Firewall · Server Dashboard{% endblock %}
+{% block content %}
+    {% set refresh_icon %}<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>{% endset %}
+
+    <section class="card" aria-labelledby="fw-title">
+        <div class="flex flex-wrap justify-between items-start gap-4">
+            <div>
+                <div class="flex items-center gap-3">
+                    <h2 class="card-title" id="fw-title">Firewall (ufw)</h2>
+                    <span id="fw-badge"></span>
+                </div>
+                <p class="text-sm text-gray-400 mt-2" id="fw-defaults">Laden...</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button data-action="fw-refresh" class="text-gray-400 hover:text-white mr-2" title="Verversen" aria-label="Verversen">{{ refresh_icon }}</button>
+                <button data-action="fw-enable" id="fw-enable" class="hidden bg-green-600 hover:bg-green-500 text-white px-4 py-2 rounded-lg text-sm font-semibold">Inschakelen</button>
+                <button data-action="fw-disable" id="fw-disable" class="hidden bg-red-700 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">Uitschakelen</button>
+            </div>
+        </div>
+        <div id="fw-warnings" class="space-y-2 mt-4"></div>
+    </section>
+
+    <div class="grid grid-cols-1 xl:grid-cols-5 gap-6">
+        <section class="card xl:col-span-2" aria-labelledby="fw-add-title">
+            <h2 class="card-title mb-4" id="fw-add-title">Poort openzetten</h2>
+            <form id="fw-form" class="space-y-3" novalidate>
+                <div class="grid grid-cols-2 gap-3">
+                    <label class="block text-sm">
+                        <span class="text-gray-400">Poort</span>
+                        <input id="fw-port" type="text" inputmode="numeric" autocomplete="off" placeholder="8080 of 25500:25600"
+                               class="mt-1 w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-blue-500 focus:outline-none">
+                    </label>
+                    <label class="block text-sm">
+                        <span class="text-gray-400">Protocol</span>
+                        <select id="fw-proto" class="mt-1 w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                            <option value="tcp">TCP</option>
+                            <option value="udp">UDP</option>
+                            <option value="both">TCP + UDP</option>
+                        </select>
+                    </label>
+                </div>
+                <label class="block text-sm">
+                    <span class="text-gray-400">Bereikbaar vanaf</span>
+                    <select id="fw-source" data-change="fw-source" class="mt-1 w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white"></select>
+                </label>
+                <label id="fw-custom-wrap" class="hidden block text-sm">
+                    <span class="text-gray-400">IP-adres of subnet</span>
+                    <input id="fw-custom" type="text" autocomplete="off" placeholder="192.168.0.50 of 10.0.0.0/24"
+                           class="mt-1 w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-blue-500 focus:outline-none">
+                </label>
+                <div class="grid grid-cols-2 gap-3">
+                    <label class="block text-sm">
+                        <span class="text-gray-400">Actie</span>
+                        <select id="fw-action" class="mt-1 w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                            <option value="allow">Toestaan</option>
+                            <option value="limit">Toestaan met rate-limit</option>
+                            <option value="deny">Blokkeren</option>
+                        </select>
+                    </label>
+                    <label class="block text-sm">
+                        <span class="text-gray-400">Omschrijving</span>
+                        <input id="fw-comment" type="text" maxlength="60" autocomplete="off" placeholder="bv. Samba"
+                               class="mt-1 w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:border-blue-500 focus:outline-none">
+                    </label>
+                </div>
+                <div class="flex justify-end">
+                    <button type="submit" data-action="fw-add" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-semibold">Regel toevoegen</button>
+                </div>
+            </form>
+            <p class="text-xs text-gray-500 mt-4">Rate-limit blokkeert een IP dat binnen 30 seconden 6 of meer verbindingen opent. Handig voor SSH.</p>
+        </section>
+
+        <section class="card xl:col-span-3" aria-labelledby="fw-host-title">
+            <h2 class="card-title mb-1" id="fw-host-title">Diensten op de host</h2>
+            <p class="text-xs text-gray-500 mb-4">Programma's die direct op de server luisteren. Deze worden door de firewall beschermd.</p>
+            <div id="fw-host" class="overflow-x-auto"><div class="text-gray-500 text-sm">Laden...</div></div>
+        </section>
+    </div>
+
+    <section class="card" aria-labelledby="fw-rules-title">
+        <h2 class="card-title mb-4" id="fw-rules-title">Regels</h2>
+        <div id="fw-rules" class="overflow-x-auto"><div class="text-gray-500 text-sm">Laden...</div></div>
+    </section>
+
+    <section class="card" aria-labelledby="fw-docker-title">
+        <h2 class="card-title mb-1" id="fw-docker-title">Gepubliceerde Docker-poorten</h2>
+        <p class="text-xs text-gray-500 mb-4">Docker zet deze poorten zelf open, vóór de firewall. ufw kan ze <strong class="text-gray-300">niet</strong> blokkeren. Afschermen doe je in de <code>docker-compose.yml</code>: haal de poort weg (en gebruik een <code>proxy-*</code>-netwerk) of bind hem aan één adres, bv. <code>"192.168.0.157:8088:80"</code>.</p>
+        <div id="fw-docker" class="overflow-x-auto"><div class="text-gray-500 text-sm">Laden...</div></div>
+    </section>
+{% endblock %}
+{% block scripts %}
+    <script src="{{ asset('js/firewall.js') }}"></script>
+{% endblock %}
