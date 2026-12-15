@@ -5,16 +5,20 @@ meteen; elke actie gaat via can_use_tool -> Toestaan/Weigeren in Discord.
 """
 import json
 import os
+import warnings
 from urllib.parse import quote
 
 import aiohttp
-from claude_agent_sdk import (ClaudeAgentOptions, PermissionResultAllow, PermissionResultDeny,
+from claude_agent_sdk import (CanUseToolShadowedWarning, ClaudeAgentOptions, PermissionResultAllow, PermissionResultDeny,
                               ResultMessage, create_sdk_mcp_server, query, tool)
 
 DASHBOARD_URL = os.environ.get('DASHBOARD_URL', 'http://server-dashboard:5000').rstrip('/')
 DASHBOARD_API_TOKEN = os.environ['DASHBOARD_API_TOKEN']
 MAX_BUDGET_USD = float(os.environ.get('CLAUDE_MAX_BUDGET_USD', '1.0'))  # per onderzoek
 MAX_RESULT_CHARS = 30000
+
+# Bewust: leestools zijn auto-allowed, alleen acties gaan via can_use_tool
+warnings.filterwarnings('ignore', category=CanUseToolShadowedWarning)
 
 SYSTEM_PROMPT = """Je bent de beheerder van een Debian-homelab. Je krijgt een melding van het
 serverdashboard. Onderzoek de oorzaak met de dashboard-tools en antwoord in het Nederlands met:
