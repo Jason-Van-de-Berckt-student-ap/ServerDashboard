@@ -53,5 +53,6 @@ COPY --from=tools /build/static/css/app.css /app/static/css/app.css
 # Productieserver i.p.v. de Flask-devserver.
 # 1 worker: locks, caches, de scheduler en de scanstatus leven in het geheugen van dat proces.
 # Threads zodat trage requests (speedtest, update-check) de rest niet blokkeren.
+# Geen --access-logfile: de Claude-bot leest deze log, en User-Agent/Referer is tekst van vreemden.
 CMD ["gunicorn", "--workers", "1", "--threads", "8", "--timeout", "120", \
-     "--bind", "0.0.0.0:5000", "--access-logfile", "-", "app:app"]
+     "--bind", "0.0.0.0:5000", "app:app"]
