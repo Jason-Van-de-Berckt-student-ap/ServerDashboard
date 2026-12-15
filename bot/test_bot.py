@@ -11,7 +11,7 @@ from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
 
 import agent  # noqa: E402
 
-real_choose = agent.choose_channel
+real_choose, real_run = agent.choose_channel, agent.run
 import bot  # noqa: E402
 
 
@@ -59,6 +59,41 @@ async def main():
     assert posted == ['Login', 'Weekoverzicht', 'Disk vol', 'Brand'], posted
     assert investigated == ['Disk vol', 'Brand'], investigated
     agent.investigate = real_investigate
+
+    # Chat: alleen de eigenaar, alleen in het chatkanaal; sessie blijft tot 'reset'
+    said, runs = [], []
+
+    async def capture_say(text, _channel):
+        said.append(text)
+
+    async def fake_run(prompt, _ask, reason, resume=None):
+        runs.append((prompt, resume))
+        return f'antwoord op {prompt}', 0.02, 'sessie-1'
+
+    class Typing:
+        async def __aenter__(self):
+            pass
+
+        async def __aexit__(self, *_):
+            pass
+
+    def msg(text, author=42, channel=5, is_bot=False):
+        async def reply(text, mention_author=True):
+            said.append(text)
+        return SimpleNamespace(content=text, author=SimpleNamespace(id=author, bot=is_bot),
+                               channel=SimpleNamespace(id=channel, typing=Typing), reply=reply)
+    bot.bot.say, agent.run, bot.bot.chat = capture_say, fake_run, SimpleNamespace(id=5)
+    await bot.bot.on_message(msg('hoe gaat het?', author=7))            # geen eigenaar
+    await bot.bot.on_message(msg('hoe gaat het?', channel=6))           # ander kanaal
+    await bot.bot.on_message(msg('hoe gaat het?', is_bot=True))         # bot
+    assert runs == [] and said == []
+    await bot.bot.on_message(msg('hoe gaat het?'))
+    await bot.bot.on_message(msg('en de schijf?'))
+    assert runs == [('hoe gaat het?', None), ('en de schijf?', 'sessie-1')], runs
+    await bot.bot.on_message(msg('reset'))
+    await bot.bot.on_message(msg('nieuw'))
+    assert runs[-1] == ('nieuw', None) and said[0].startswith('antwoord op hoe gaat het?'), (runs, said)
+    agent.run = real_run
 
     # Kanaal kiezen: hergebruiken, aanmaken in de categorie, cache per titel, maximum en terugval
     class Guild:
@@ -130,7 +165,7 @@ async def main():
         return answer
     await agent.investigate({'title': 'Disk vol'}, ask)
     opts = captured['options']
-    assert opts.tools == [] and opts.setting_sources == []
+    assert opts.tools == [] and opts.setting_sources == [] and opts.resume is None
     assert not any('action' in t for t in opts.allowed_tools), opts.allowed_tools
     action = ('mcp__dashboard__container_action', {'container': 'web', 'action': 'restart'})
     assert (await opts.can_use_tool(*action, None)).behavior == 'allow'

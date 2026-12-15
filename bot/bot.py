@@ -17,6 +17,7 @@ CHANNEL_ID = int(os.environ['DISCORD_CHANNEL_ID'])
 OWNER_IDS = {int(x) for x in os.environ['DISCORD_OWNER_IDS'].split(',') if x.strip()}
 ALERT_TOKEN = os.environ['CLAUDE_BOT_TOKEN']
 ASK_TIMEOUT = int(os.environ.get('ASK_TIMEOUT', '1800'))  # seconden; daarna = geweigerd
+CHAT_CHANNEL = 'claude-chat'  # hier antwoordt Claude op berichten van de eigenaar
 MAX_CHANNELS = 12  # zoveel kanalen mag Claude in de categorie hebben; daarna gaat alles naar DISCORD_CHANNEL_ID
 
 if not OWNER_IDS or len(ALERT_TOKEN) < 32:
@@ -62,11 +63,16 @@ class Permission(discord.ui.View):
 
 class Bot(discord.Client):
     def __init__(self):
-        super().__init__(intents=discord.Intents.default())
+        intents = discord.Intents.default()
+        intents.message_content = True  # privileged intent: aanzetten in de Developer Portal
+        super().__init__(intents=intents)
         self.tasks = set()  # referenties bewaren, anders kan asyncio lopende taken opruimen
         self.busy = asyncio.Lock()  # één onderzoek tegelijk (kosten, en geen botsende acties)
         self.channel_lock = asyncio.Lock()  # voorkomt dat twee meldingen hetzelfde kanaal tegelijk aanmaken
         self.channel_for_title = {}  # zelfde titel -> zelfde kanaal, zonder Claude opnieuw te vragen
+        self.chat = None             # het chatkanaal (na on_ready)
+        self.chat_busy = asyncio.Lock()  # los van meldingen: een wachtende knop blokkeert de chat niet
+        self.chat_session = None     # sessie-id, zodat Claude het gesprek onthoudt tot 'reset'
 
     async def setup_hook(self):
         app = web.Application()
@@ -86,7 +92,7 @@ class Bot(discord.Client):
             cached = self.get_channel(self.channel_for_title.get(alert['title'], 0))
             if cached:
                 return cached
-            existing = [c for c in home.guild.text_channels if c.category == home.category]
+            existing = [c for c in home.guild.text_channels if c.category == home.category and c.name != CHAT_CHANNEL]
             try:
                 name = await agent.choose_channel(alert, [c.name for c in existing])
             except Exception as e:
@@ -100,6 +106,32 @@ class Bot(discord.Client):
                                                                reason="Home Agent: nieuw meldingenkanaal")
             self.channel_for_title[alert['title']] = channel.id
             return channel
+
+    async def on_ready(self):
+        home = await self.home_channel()
+        self.chat = discord.utils.get(home.guild.text_channels, name=CHAT_CHANNEL, category=home.category) or \
+            await home.guild.create_text_channel(CHAT_CHANNEL, category=home.category,
+                                                 topic="Praat met Claude over de server. Typ 'reset' voor een nieuw gesprek.")
+
+    async def on_message(self, message):
+        if message.author.bot or message.author.id not in OWNER_IDS or not self.chat or \
+                message.channel.id != self.chat.id or not message.content.strip():
+            return
+        if message.content.strip().lower() == 'reset':
+            self.chat_session = None
+            await message.reply("Nieuw gesprek gestart.", mention_author=False)
+            return
+        async with self.chat_busy, message.channel.typing():
+            try:
+                answer, cost, self.chat_session = await agent.run(
+                    message.content, lambda question, detail='': self.ask_permission(question, detail, message.channel),
+                    "Vanuit de chat", self.chat_session)
+            except Exception as e:
+                print(f"Chat mislukt: {e!r}")
+                self.chat_session = None  # bv. sessie weg na herstart container: volgende keer vers beginnen
+                answer, cost = f"❌ Mislukt: {type(e).__name__}: {str(e)[:500]}", None
+        footer = f"\n\n-# kosten: ${cost:.3f}" if cost is not None else ''
+        await self.say(answer + footer, message.channel)
 
     async def ask_permission(self, question, detail='', channel=None):
         """Vraagt toestemming in Discord. False bij Weigeren of na ASK_TIMEOUT (fail closed)."""
