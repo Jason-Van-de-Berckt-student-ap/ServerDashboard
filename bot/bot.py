@@ -109,7 +109,7 @@ class Bot(discord.Client):
                 report, cost = await agent.investigate(alert, self.ask_permission)
             except Exception as e:
                 print(f"Onderzoek mislukt: {e!r}")
-                await self.say(f"❌ Onderzoek mislukt: {type(e).__name__}")
+                await self.say(f"❌ Onderzoek mislukt: {type(e).__name__}: {str(e)[:500]}")
                 return
             footer = f"\n\n-# kosten: ${cost:.3f}" if cost is not None else ''
             await self.say(f"🧠 **{alert['title']}**\n\n{report}{footer}")
