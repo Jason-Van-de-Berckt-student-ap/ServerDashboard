@@ -17,6 +17,7 @@ CHANNEL_ID = int(os.environ['DISCORD_CHANNEL_ID'])
 OWNER_IDS = {int(x) for x in os.environ['DISCORD_OWNER_IDS'].split(',') if x.strip()}
 ALERT_TOKEN = os.environ['CLAUDE_BOT_TOKEN']
 ASK_TIMEOUT = int(os.environ.get('ASK_TIMEOUT', '1800'))  # seconden; daarna = geweigerd
+MAX_CHANNELS = 12  # zoveel kanalen mag Claude in de categorie hebben; daarna gaat alles naar DISCORD_CHANNEL_ID
 
 if not OWNER_IDS or len(ALERT_TOKEN) < 32:
     raise RuntimeError("DISCORD_OWNER_IDS mag niet leeg zijn en CLAUDE_BOT_TOKEN moet minstens 32 tekens hebben")
@@ -64,6 +65,8 @@ class Bot(discord.Client):
         super().__init__(intents=discord.Intents.default())
         self.tasks = set()  # referenties bewaren, anders kan asyncio lopende taken opruimen
         self.busy = asyncio.Lock()  # één onderzoek tegelijk (kosten, en geen botsende acties)
+        self.channel_lock = asyncio.Lock()  # voorkomt dat twee meldingen hetzelfde kanaal tegelijk aanmaken
+        self.channel_for_title = {}  # zelfde titel -> zelfde kanaal, zonder Claude opnieuw te vragen
 
     async def setup_hook(self):
         app = web.Application()
@@ -72,26 +75,47 @@ class Bot(discord.Client):
         await runner.setup()
         await web.TCPSite(runner, '0.0.0.0', 8080).start()
 
-    async def ask_permission(self, question, detail=''):
-        """Vraagt toestemming in Discord. False bij Weigeren of na ASK_TIMEOUT (fail closed)."""
+    async def home_channel(self):
         await self.wait_until_ready()
+        return self.get_channel(CHANNEL_ID) or await self.fetch_channel(CHANNEL_ID)
+
+    async def pick_channel(self, alert):
+        """Kanaal dat Claude kiest; nieuw kanaal komt in de categorie van DISCORD_CHANNEL_ID."""
+        home = await self.home_channel()
+        async with self.channel_lock:
+            cached = self.get_channel(self.channel_for_title.get(alert['title'], 0))
+            if cached:
+                return cached
+            existing = [c for c in home.guild.text_channels if c.category == home.category]
+            try:
+                name = await agent.choose_channel(alert, [c.name for c in existing])
+            except Exception as e:
+                print(f"Kanaal kiezen mislukt: {e!r}")
+                return home
+            channel = discord.utils.get(existing, name=name)
+            if channel is None:
+                if len(existing) >= MAX_CHANNELS:
+                    return home
+                channel = await home.guild.create_text_channel(name, category=home.category,
+                                                               reason="Home Agent: nieuw meldingenkanaal")
+            self.channel_for_title[alert['title']] = channel.id
+            return channel
+
+    async def ask_permission(self, question, detail='', channel=None):
+        """Vraagt toestemming in Discord. False bij Weigeren of na ASK_TIMEOUT (fail closed)."""
         view = Permission()
-        channel = self.get_channel(CHANNEL_ID) or await self.fetch_channel(CHANNEL_ID)
+        channel = channel or await self.home_channel()
         view.message = await channel.send(
             embed=discord.Embed(title=question[:256], description=detail[:4000], color=0xF97316),
             view=view, allowed_mentions=discord.AllowedMentions.none())
         return await view.result
 
-    async def say(self, text):
-        await self.wait_until_ready()
-        channel = self.get_channel(CHANNEL_ID) or await self.fetch_channel(CHANNEL_ID)
+    async def say(self, text, channel):
         for i in range(0, len(text), 1900):  # Discord-limiet is 2000 tekens per bericht
             await channel.send(text[i:i + 1900], allowed_mentions=discord.AllowedMentions.none())
 
-    async def post_alert(self, alert):
+    async def post_alert(self, alert, channel):
         """De melding zelf, zoals de Discord-webhook van het dashboard hem toonde."""
-        await self.wait_until_ready()
-        channel = self.get_channel(CHANNEL_ID) or await self.fetch_channel(CHANNEL_ID)
         embed = alert.get('embed')
         embed = discord.Embed.from_dict(embed) if isinstance(embed, dict) else \
             discord.Embed(title=str(alert['title'])[:256], description=str(alert.get('message', ''))[:4000])
@@ -100,19 +124,21 @@ class Bot(discord.Client):
                            allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True))
 
     async def on_alert(self, alert):
-        await self.post_alert(alert)
+        channel = await self.pick_channel(alert)
+        await self.post_alert(alert, channel)
         if alert.get('priority') not in ('high', 'urgent'):
             return  # logins, "Opgelost", weekoverzicht e.d.: alleen tonen
         async with self.busy:
-            await self.say(f"🔎 Claude onderzoekt: **{alert['title']}**")
+            await self.say(f"🔎 Claude onderzoekt: **{alert['title']}**", channel)
             try:
-                report, cost = await agent.investigate(alert, self.ask_permission)
+                report, cost = await agent.investigate(
+                    alert, lambda question, detail='': self.ask_permission(question, detail, channel))
             except Exception as e:
                 print(f"Onderzoek mislukt: {e!r}")
-                await self.say(f"❌ Onderzoek mislukt: {type(e).__name__}: {str(e)[:500]}")
+                await self.say(f"❌ Onderzoek mislukt: {type(e).__name__}: {str(e)[:500]}", channel)
                 return
             footer = f"\n\n-# kosten: ${cost:.3f}" if cost is not None else ''
-            await self.say(f"🧠 **{alert['title']}**\n\n{report}{footer}")
+            await self.say(f"🧠 **{alert['title']}**\n\n{report}{footer}", channel)
 
 
 bot = Bot()
