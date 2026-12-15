@@ -88,7 +88,21 @@ class Bot(discord.Client):
         for i in range(0, len(text), 1900):  # Discord-limiet is 2000 tekens per bericht
             await channel.send(text[i:i + 1900], allowed_mentions=discord.AllowedMentions.none())
 
+    async def post_alert(self, alert):
+        """De melding zelf, zoals de Discord-webhook van het dashboard hem toonde."""
+        await self.wait_until_ready()
+        channel = self.get_channel(CHANNEL_ID) or await self.fetch_channel(CHANNEL_ID)
+        embed = alert.get('embed')
+        embed = discord.Embed.from_dict(embed) if isinstance(embed, dict) else \
+            discord.Embed(title=str(alert['title'])[:256], description=str(alert.get('message', ''))[:4000])
+        urgent = alert.get('priority') in ('high', 'urgent')
+        await channel.send(content=' '.join(f'<@{i}>' for i in OWNER_IDS) if urgent else None, embed=embed,
+                           allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True))
+
     async def on_alert(self, alert):
+        await self.post_alert(alert)
+        if alert.get('priority') not in ('high', 'urgent'):
+            return  # logins, "Opgelost", weekoverzicht e.d.: alleen tonen
         async with self.busy:
             await self.say(f"🔎 Claude onderzoekt: **{alert['title']}**")
             try:

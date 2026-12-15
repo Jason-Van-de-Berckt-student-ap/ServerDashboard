@@ -15,6 +15,8 @@ import bot  # noqa: E402
 async def main():
     received = []
 
+    real_on_alert = bot.bot.on_alert
+
     async def fake_on_alert(alert):
         received.append(alert)
     bot.bot.on_alert = fake_on_alert
@@ -30,6 +32,26 @@ async def main():
         assert (await client.post('/alert', json={'title': 'Disk vol'}, headers=good)).status == 202
         await asyncio.sleep(0)
         assert received == [{'title': 'Disk vol'}], received
+
+    # Alles wordt gepost, alleen high/urgent onderzocht
+    posted, investigated = [], []
+
+    async def fake_post(alert):
+        posted.append(alert['title'])
+
+    async def fake_say(_text):
+        pass
+
+    async def fake_investigate(alert, _ask):
+        investigated.append(alert['title'])
+        return 'rapport', 0.01
+    bot.bot.post_alert, bot.bot.say = fake_post, fake_say
+    real_investigate, agent.investigate = agent.investigate, fake_investigate
+    for title, prio in [('Login', 'low'), ('Weekoverzicht', 'default'), ('Disk vol', 'high'), ('Brand', 'urgent')]:
+        await real_on_alert({'title': title, 'priority': prio})
+    assert posted == ['Login', 'Weekoverzicht', 'Disk vol', 'Brand'], posted
+    assert investigated == ['Disk vol', 'Brand'], investigated
+    agent.investigate = real_investigate
 
     # Toestemming: acties vragen het de eigenaar, al het andere wordt geweigerd zonder te vragen
     captured, asked = {}, []

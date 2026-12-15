@@ -75,9 +75,9 @@ def _send_ntfy(title, message, priority, tags, fields=None):
     }, headers=headers, timeout=10).raise_for_status()
 
 
-def _send_discord(title, message, priority, tags, fields=None):
+def _discord_embed(title, message, priority, tags, fields=None):
     emoji = _emoji(tags)
-    embed = {
+    return {
         'title': f"{emoji} {title}".strip()[:256],
         'description': message[:4000],
         'color': DISCORD_COLORS.get(priority, DISCORD_COLORS['default']),
@@ -87,6 +87,10 @@ def _send_discord(title, message, priority, tags, fields=None):
         'footer': {'text': f"Server Dashboard · {_hostname()}"},
         'timestamp': datetime.now(timezone.utc).isoformat(),
     }
+
+
+def _send_discord(title, message, priority, tags, fields=None):
+    embed = _discord_embed(title, message, priority, tags, fields)
     payload = {'embeds': [embed], 'allowed_mentions': {'parse': []}}  # nooit @everyone e.d. pingen
     if config.DISCORD_PING and priority in ('high', 'urgent'):
         payload['content'] = config.DISCORD_PING
@@ -104,11 +108,10 @@ def _send_telegram(title, message, priority, tags, fields=None):
 
 
 def _send_claude(title, message, priority, tags, fields=None):
-    if priority == 'low':
-        return  # logins en "Opgelost"-meldingen hoeft Claude niet te onderzoeken
+    # Alles gaat naar de bot (die post de embed); alleen high/urgent laat hij Claude onderzoeken
     requests.post(config.CLAUDE_BOT_URL, json={
         'title': title, 'message': _as_text(message, fields), 'priority': priority,
-        'tags': tags or [], 'host': _hostname(),
+        'tags': tags or [], 'host': _hostname(), 'embed': _discord_embed(title, message, priority, tags, fields),
     }, headers={'Authorization': f'Bearer {config.CLAUDE_BOT_TOKEN}'}, timeout=10).raise_for_status()
 
 
