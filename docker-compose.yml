@@ -34,9 +34,15 @@ services:
     # http://claude-bot:8080/alert (beveiligd met CLAUDE_BOT_TOKEN); geen gepubliceerde poort.
     networks:
       - proxy-dashboard
+    volumes:
+      # Afspraken die je in #claude-chat maakt (named volume: neemt de rechten van /data uit de image over)
+      - claude-bot-data:/data
     environment:
       - TZ=Europe/Brussels
     env_file: ./bot/.env
+
+volumes:
+  claude-bot-data:
 
 networks:
   proxy-dashboard:

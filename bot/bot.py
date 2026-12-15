@@ -69,7 +69,6 @@ class Bot(discord.Client):
         self.tasks = set()  # referenties bewaren, anders kan asyncio lopende taken opruimen
         self.busy = asyncio.Lock()  # één onderzoek tegelijk (kosten, en geen botsende acties)
         self.channel_lock = asyncio.Lock()  # voorkomt dat twee meldingen hetzelfde kanaal tegelijk aanmaken
-        self.channel_for_title = {}  # zelfde titel -> zelfde kanaal, zonder Claude opnieuw te vragen
         self.chat = None             # het chatkanaal (na on_ready)
         self.chat_busy = asyncio.Lock()  # los van meldingen: een wachtende knop blokkeert de chat niet
         self.chat_session = None     # sessie-id, zodat Claude het gesprek onthoudt tot 'reset'
@@ -89,9 +88,6 @@ class Bot(discord.Client):
         """Kanaal dat Claude kiest; nieuw kanaal komt in de categorie van DISCORD_CHANNEL_ID."""
         home = await self.home_channel()
         async with self.channel_lock:
-            cached = self.get_channel(self.channel_for_title.get(alert['title'], 0))
-            if cached:
-                return cached
             existing = [c for c in home.guild.text_channels if c.category == home.category and c.name != CHAT_CHANNEL]
             try:
                 name = await agent.choose_channel(alert, [c.name for c in existing])
@@ -104,7 +100,6 @@ class Bot(discord.Client):
                     return home
                 channel = await home.guild.create_text_channel(name, category=home.category,
                                                                reason="Home Agent: nieuw meldingenkanaal")
-            self.channel_for_title[alert['title']] = channel.id
             return channel
 
     async def on_ready(self):

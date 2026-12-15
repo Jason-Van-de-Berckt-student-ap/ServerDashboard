@@ -10,6 +10,6 @@ COPY bot.py agent.py ./
 
 # Geen root, geen docker-socket, geen host-mounts: acties lopen via de dashboard-API.
 # Eigen HOME omdat Claude Code sessies in ~/.claude bewaart.
-RUN useradd --create-home bot
+RUN useradd --create-home bot && mkdir /data && chown bot /data
 USER bot
 CMD ["python", "-u", "bot.py"]

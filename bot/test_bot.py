@@ -1,10 +1,11 @@
 """Zelftest voor /alert en de toestemmingslogica: python test_bot.py"""
 import asyncio
 import os
+import tempfile
 from types import SimpleNamespace
 
 os.environ.update(DISCORD_BOT_TOKEN='x', DISCORD_CHANNEL_ID='1', DISCORD_OWNER_IDS='42', CLAUDE_BOT_TOKEN='t' * 32,
-                  DASHBOARD_API_TOKEN='d' * 32)
+                  DASHBOARD_API_TOKEN='d' * 32, RULES_FILE=os.path.join(tempfile.mkdtemp(), 'afspraken.json'))
 
 from aiohttp import web  # noqa: E402
 from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
@@ -95,7 +96,7 @@ async def main():
     assert runs[-1] == ('nieuw', None) and said[0].startswith('antwoord op hoe gaat het?'), (runs, said)
     agent.run = real_run
 
-    # Kanaal kiezen: hergebruiken, aanmaken in de categorie, cache per titel, maximum en terugval
+    # Kanaal kiezen: hergebruiken, aanmaken in de categorie, maximum en terugval
     class Guild:
         text_channels = []
 
@@ -120,9 +121,8 @@ async def main():
     bot.bot.get_channel = lambda i: next((c for c in guild.text_channels if c.id == i), None)
     assert (await real_pick({'title': 'Disk vol'})).name == 'opslag'
     assert choices == [('Disk vol', ['meldingen'])], choices          # 'elders' zit in een andere categorie
-    assert (await real_pick({'title': 'Disk vol'})).name == 'opslag'  # uit de cache
     assert (await real_pick({'title': 'SMART'})).name == 'opslag'     # bestaand kanaal hergebruikt
-    assert len(choices) == 2 and [c.name for c in guild.text_channels].count('opslag') == 1
+    assert [c.name for c in guild.text_channels].count('opslag') == 1
     assert (await real_pick({'title': 'Kapot'})) is home              # Claude faalt -> standaardkanaal
     bot.MAX_CHANNELS = 2
     count = len(guild.text_channels)
@@ -173,6 +173,32 @@ async def main():
     assert (await opts.can_use_tool(*action, None)).behavior == 'deny'
     assert (await opts.can_use_tool('Bash', {'command': 'rm -rf /'}, None)).behavior == 'deny'
     assert asked == ['Claude wil: Container web: restart'] * 2, asked
+
+    # Afspraken: bewaren, tonen, verwijderen, grenzen; wijzigen gaat langs de knoppen
+    async def call(t, args):
+        return (await t.handler(args))['content'][0]['text']
+    assert await call(agent.list_rules, {}) == '(geen)'
+    assert await call(agent.add_rule, {'rule': '  SSH-logins vanaf 192.168.16.2:\n kanaal jenkins-builds '}) == 'Bewaard als afspraak 1.'
+    assert (await agent.add_rule.handler({'rule': 'x' * 301}))['is_error']
+    assert agent.load_rules() == ['SSH-logins vanaf 192.168.16.2: kanaal jenkins-builds']
+    assert '1. SSH-logins vanaf 192.168.16.2' in agent.rules_text()
+    asked.clear()
+    answer = True
+    allowed = await opts.can_use_tool('mcp__dashboard__add_rule', {'rule': 'iets'}, None)
+    assert allowed.behavior == 'allow' and asked == ['Claude wil: Afspraak bewaren: iets'], asked
+    assert 'mcp__dashboard__list_rules' in opts.allowed_tools and 'mcp__dashboard__add_rule' not in opts.allowed_tools
+
+    seen = {}
+
+    async def spy(prompt, options):
+        seen['system'] = options.system_prompt
+        yield result('jenkins-builds')
+    agent.query = spy
+    assert await real_choose({'title': 'SSH-login'}, []) == 'jenkins-builds'
+    assert '192.168.16.2' in seen['system']
+    assert await call(agent.remove_rule, {'number': 2}) == 'Onbekend nummer.'
+    assert (await call(agent.remove_rule, {'number': 1})).startswith('Verwijderd')
+    assert agent.load_rules() == []
     print('ok')
 
 
