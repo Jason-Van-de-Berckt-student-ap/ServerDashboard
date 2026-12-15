@@ -88,11 +88,15 @@ class Bot(discord.Client):
         """Kanaal dat Claude kiest; nieuw kanaal komt in de categorie van DISCORD_CHANNEL_ID."""
         home = await self.home_channel()
         async with self.channel_lock:
-            existing = [c for c in home.guild.text_channels if c.category == home.category and c.name != CHAT_CHANNEL]
+            # Zonder het standaard- en chatkanaal: anders kiest Claude "alerts" voor alles
+            existing = [c for c in home.guild.text_channels
+                        if c.category == home.category and c.name not in (CHAT_CHANNEL, home.name)]
             try:
                 name = await agent.choose_channel(alert, [c.name for c in existing])
             except Exception as e:
                 print(f"Kanaal kiezen mislukt: {e!r}")
+                return home
+            if name in (home.name, CHAT_CHANNEL):
                 return home
             channel = discord.utils.get(existing, name=name)
             if channel is None:

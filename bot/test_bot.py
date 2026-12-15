@@ -120,11 +120,17 @@ async def main():
     agent.choose_channel, bot.bot.home_channel = fake_choose, fake_home
     bot.bot.get_channel = lambda i: next((c for c in guild.text_channels if c.id == i), None)
     assert (await real_pick({'title': 'Disk vol'})).name == 'opslag'
-    assert choices == [('Disk vol', ['meldingen'])], choices          # 'elders' zit in een andere categorie
+    assert choices == [('Disk vol', [])], choices                     # zonder standaardkanaal; 'elders' = andere categorie
     assert (await real_pick({'title': 'SMART'})).name == 'opslag'     # bestaand kanaal hergebruikt
     assert [c.name for c in guild.text_channels].count('opslag') == 1
     assert (await real_pick({'title': 'Kapot'})) is home              # Claude faalt -> standaardkanaal
-    bot.MAX_CHANNELS = 2
+
+    async def choose_home(_alert, _existing):
+        return 'meldingen'
+    agent.choose_channel = choose_home
+    assert (await real_pick({'title': 'X'})) is home                  # naam van het standaardkanaal: geen kopie
+    assert [c.name for c in guild.text_channels].count('meldingen') == 1
+    bot.MAX_CHANNELS = 1  # alleen onderwerpkanalen tellen mee (opslag)
     count = len(guild.text_channels)
 
     async def choose_new(_alert, _existing):
