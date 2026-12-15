@@ -106,6 +106,9 @@ DISCORD_WEBHOOK_URL = os.environ.get('DISCORD_WEBHOOK_URL', '').strip()
 DISCORD_PING = os.environ.get('DISCORD_PING', '').strip()
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip()
 TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '').strip()
+# Claude-bot (zie bot/): ontvangt meldingen om te onderzoeken, bv. http://claude-bot:8080/alert
+CLAUDE_BOT_URL = os.environ.get('CLAUDE_BOT_URL', '').strip()
+CLAUDE_BOT_TOKEN = os.environ.get('CLAUDE_BOT_TOKEN', '').strip()
 
 # Achtergrondtaken uitschakelen (alleen voor testen)
 DISABLE_SCHEDULER = env_bool('DISABLE_SCHEDULER', False)

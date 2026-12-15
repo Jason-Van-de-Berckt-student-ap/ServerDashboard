@@ -1,0 +1,124 @@
+"""
+Claude-bot voor Discord: ontvangt meldingen van het dashboard (POST /alert), laat Claude ze
+onderzoeken (agent.py) en vraagt toestemming voor acties via knoppen. Draait als aparte, niet-privileged container (zie docker-compose.yml).
+"""
+import asyncio
+import hmac
+import os
+
+import discord
+from aiohttp import web
+
+import agent
+
+DISCORD_BOT_TOKEN = os.environ['DISCORD_BOT_TOKEN']
+CHANNEL_ID = int(os.environ['DISCORD_CHANNEL_ID'])
+# Alleen deze Discord-gebruikers mogen op Toestaan/Weigeren klikken
+OWNER_IDS = {int(x) for x in os.environ['DISCORD_OWNER_IDS'].split(',') if x.strip()}
+ALERT_TOKEN = os.environ['CLAUDE_BOT_TOKEN']
+ASK_TIMEOUT = int(os.environ.get('ASK_TIMEOUT', '1800'))  # seconden; daarna = geweigerd
+
+if not OWNER_IDS or len(ALERT_TOKEN) < 32:
+    raise RuntimeError("DISCORD_OWNER_IDS mag niet leeg zijn en CLAUDE_BOT_TOKEN moet minstens 32 tekens hebben")
+
+
+class Permission(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=ASK_TIMEOUT)
+        self.result = asyncio.get_running_loop().create_future()
+        self.message = None
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id in OWNER_IDS:
+            return True
+        await interaction.response.send_message("Jij mag dit niet beslissen.", ephemeral=True)
+        return False
+
+    async def _decide(self, interaction, allowed):
+        if self.result.done():
+            return
+        self.result.set_result(allowed)
+        for item in self.children:
+            item.disabled = True
+        label = '✅ Toegestaan' if allowed else '⛔ Geweigerd'
+        await interaction.response.edit_message(content=f"{label} door {interaction.user.mention}", view=self)
+        self.stop()
+
+    @discord.ui.button(label='Toestaan', style=discord.ButtonStyle.success)
+    async def allow(self, interaction, _button):
+        await self._decide(interaction, True)
+
+    @discord.ui.button(label='Weigeren', style=discord.ButtonStyle.danger)
+    async def deny(self, interaction, _button):
+        await self._decide(interaction, False)
+
+    async def on_timeout(self):
+        if not self.result.done():
+            self.result.set_result(False)
+            if self.message:
+                await self.message.edit(content="⌛ Verlopen (geweigerd)", view=None)
+
+
+class Bot(discord.Client):
+    def __init__(self):
+        super().__init__(intents=discord.Intents.default())
+        self.tasks = set()  # referenties bewaren, anders kan asyncio lopende taken opruimen
+        self.busy = asyncio.Lock()  # één onderzoek tegelijk (kosten, en geen botsende acties)
+
+    async def setup_hook(self):
+        app = web.Application()
+        app.router.add_post('/alert', handle_alert)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        await web.TCPSite(runner, '0.0.0.0', 8080).start()
+
+    async def ask_permission(self, question, detail=''):
+        """Vraagt toestemming in Discord. False bij Weigeren of na ASK_TIMEOUT (fail closed)."""
+        await self.wait_until_ready()
+        view = Permission()
+        channel = self.get_channel(CHANNEL_ID) or await self.fetch_channel(CHANNEL_ID)
+        view.message = await channel.send(
+            embed=discord.Embed(title=question[:256], description=detail[:4000], color=0xF97316),
+            view=view, allowed_mentions=discord.AllowedMentions.none())
+        return await view.result
+
+    async def say(self, text):
+        await self.wait_until_ready()
+        channel = self.get_channel(CHANNEL_ID) or await self.fetch_channel(CHANNEL_ID)
+        for i in range(0, len(text), 1900):  # Discord-limiet is 2000 tekens per bericht
+            await channel.send(text[i:i + 1900], allowed_mentions=discord.AllowedMentions.none())
+
+    async def on_alert(self, alert):
+        async with self.busy:
+            await self.say(f"🔎 Claude onderzoekt: **{alert['title']}**")
+            try:
+                report, cost = await agent.investigate(alert, self.ask_permission)
+            except Exception as e:
+                print(f"Onderzoek mislukt: {e!r}")
+                await self.say(f"❌ Onderzoek mislukt: {type(e).__name__}")
+                return
+            footer = f"\n\n-# kosten: ${cost:.3f}" if cost is not None else ''
+            await self.say(f"🧠 **{alert['title']}**\n\n{report}{footer}")
+
+
+bot = Bot()
+
+
+async def handle_alert(request):
+    auth = request.headers.get('Authorization', '')
+    if not hmac.compare_digest(auth.encode(), f'Bearer {ALERT_TOKEN}'.encode()):
+        return web.Response(status=401)
+    try:
+        alert = await request.json()
+        str(alert['title'])
+    except (ValueError, KeyError, TypeError):
+        return web.Response(status=400)
+    # Meteen antwoorden: het dashboard wacht niet op een klik
+    task = asyncio.create_task(bot.on_alert(alert))
+    bot.tasks.add(task)
+    task.add_done_callback(bot.tasks.discard)
+    return web.Response(status=202)
+
+
+if __name__ == '__main__':
+    bot.run(DISCORD_BOT_TOKEN)

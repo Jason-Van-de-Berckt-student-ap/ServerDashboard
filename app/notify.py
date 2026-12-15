@@ -49,6 +49,8 @@ def channels():
         result.append('discord')
     if config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CHAT_ID:
         result.append('telegram')
+    if config.CLAUDE_BOT_URL and config.CLAUDE_BOT_TOKEN:
+        result.append('claude')
     return result
 
 
@@ -101,7 +103,16 @@ def _send_telegram(title, message, priority, tags, fields=None):
     ).raise_for_status()
 
 
-SENDERS = {'ntfy': _send_ntfy, 'discord': _send_discord, 'telegram': _send_telegram}
+def _send_claude(title, message, priority, tags, fields=None):
+    if priority == 'low':
+        return  # logins en "Opgelost"-meldingen hoeft Claude niet te onderzoeken
+    requests.post(config.CLAUDE_BOT_URL, json={
+        'title': title, 'message': _as_text(message, fields), 'priority': priority,
+        'tags': tags or [], 'host': _hostname(),
+    }, headers={'Authorization': f'Bearer {config.CLAUDE_BOT_TOKEN}'}, timeout=10).raise_for_status()
+
+
+SENDERS = {'ntfy': _send_ntfy, 'discord': _send_discord, 'telegram': _send_telegram, 'claude': _send_claude}
 
 
 def send_sync(title, message, priority='default', tags=None, fields=None):

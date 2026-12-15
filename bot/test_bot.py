@@ -1,0 +1,60 @@
+"""Zelftest voor /alert en de toestemmingslogica: python test_bot.py"""
+import asyncio
+import os
+
+os.environ.update(DISCORD_BOT_TOKEN='x', DISCORD_CHANNEL_ID='1', DISCORD_OWNER_IDS='42', CLAUDE_BOT_TOKEN='t' * 32,
+                  DASHBOARD_API_TOKEN='d' * 32)
+
+from aiohttp import web  # noqa: E402
+from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
+
+import agent  # noqa: E402
+import bot  # noqa: E402
+
+
+async def main():
+    received = []
+
+    async def fake_on_alert(alert):
+        received.append(alert)
+    bot.bot.on_alert = fake_on_alert
+
+    app = web.Application()
+    app.router.add_post('/alert', bot.handle_alert)
+    async with TestClient(TestServer(app)) as client:
+        good = {'Authorization': 'Bearer ' + 't' * 32}
+        assert (await client.post('/alert', json={'title': 'x'})).status == 401
+        assert (await client.post('/alert', json={'title': 'x'}, headers={'Authorization': 'Bearer fout'})).status == 401
+        assert (await client.post('/alert', data='geen json', headers=good)).status == 400
+        assert (await client.post('/alert', json={'geen': 'titel'}, headers=good)).status == 400
+        assert (await client.post('/alert', json={'title': 'Disk vol'}, headers=good)).status == 202
+        await asyncio.sleep(0)
+        assert received == [{'title': 'Disk vol'}], received
+
+    # Toestemming: acties vragen het de eigenaar, al het andere wordt geweigerd zonder te vragen
+    captured, asked = {}, []
+
+    async def fake_query(prompt, options):
+        captured['options'] = options
+        return
+        yield
+    agent.query = fake_query
+    answer = True
+
+    async def ask(question, detail=''):
+        asked.append(question)
+        return answer
+    await agent.investigate({'title': 'Disk vol'}, ask)
+    opts = captured['options']
+    assert opts.tools == [] and opts.setting_sources == []
+    assert not any('action' in t for t in opts.allowed_tools), opts.allowed_tools
+    action = ('mcp__dashboard__container_action', {'container': 'web', 'action': 'restart'})
+    assert (await opts.can_use_tool(*action, None)).behavior == 'allow'
+    answer = False
+    assert (await opts.can_use_tool(*action, None)).behavior == 'deny'
+    assert (await opts.can_use_tool('Bash', {'command': 'rm -rf /'}, None)).behavior == 'deny'
+    assert asked == ['Claude wil: Container web: restart'] * 2, asked
+    print('ok')
+
+
+asyncio.run(main())

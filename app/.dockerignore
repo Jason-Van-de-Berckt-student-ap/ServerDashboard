@@ -3,3 +3,4 @@
 __pycache__/
 *.pyc
 static/css/app.css
+test_*.py

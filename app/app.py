@@ -53,6 +53,19 @@ ALLOWED_USERS = {u.lower() for u in config.env_list('ALLOWED_USERS')}
 if not ALLOWED_USERS:
     raise RuntimeError("ALLOWED_USERS mag niet leeg zijn")
 
+# API-token voor de Claude-bot (bot/). Werkt alleen op deze endpoints; acties lopen door
+# dezelfde checks (PROTECTED_CONTAINERS, SERVICES) en komen als gebruiker 'claude' in de audit-log.
+API_TOKEN = os.environ.get('DASHBOARD_API_TOKEN', '').strip()
+if API_TOKEN and len(API_TOKEN) < 32:
+    raise RuntimeError("DASHBOARD_API_TOKEN moet minstens 32 tekens hebben")
+API_TOKEN_USER = 'claude'
+API_TOKEN_ENDPOINTS = {
+    'metrics', 'host_status', 'get_containers', 'container_stats', 'container_logs',
+    'container_update_status', 'check_updates', 'storage', 'services', 'backups', 'audit_log',
+    'scan_status', 'image_scan_status', 'ssh_activity',
+    'container_action', 'service_action',
+}
+
 # Je zit achter nginx-proxy-manager (HTTPS). Zet COOKIE_SECURE=false alleen voor lokaal testen.
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
@@ -107,8 +120,17 @@ network_cache = hostinfo.Cache(ttl=30)
 # Helpers
 # ---------------------------------------------------------------------------
 
+def token_user():
+    auth = request.headers.get('Authorization', '')
+    # Alleen rechtstreeks over het Docker-netwerk; via NPM/Cloudflare (X-Forwarded-For) nooit
+    if API_TOKEN and request.endpoint in API_TOKEN_ENDPOINTS and 'X-Forwarded-For' not in request.headers and \
+            hmac.compare_digest(auth.encode(), f'Bearer {API_TOKEN}'.encode()):
+        return API_TOKEN_USER
+    return None
+
+
 def current_user():
-    return session.get('user_id')
+    return session.get('user_id') or token_user()
 
 
 CLOUDFLARE_NETS = [ipaddress.ip_network(n, strict=False) for n in config.CLOUDFLARE_IPS]
@@ -142,7 +164,7 @@ def audit(action, target='', result='ok', detail=''):
 
 
 def is_authenticated():
-    return 'user_id' in session
+    return current_user() is not None
 
 
 def api_login_required(fn):
@@ -191,7 +213,7 @@ def csrf_origin_check():
     CSRF-bescherming voor alle state-changing requests:
     de Origin (of Referer) moet overeenkomen met de host waarop het dashboard draait.
     """
-    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and not token_user():  # CSRF raakt alleen cookies
         source = request.headers.get('Origin') or request.headers.get('Referer')
         if not source:
             return error("Origin ontbreekt", 403)

@@ -21,7 +21,7 @@ pipeline {
           sh '''
             SSH="ssh -p 666 -o StrictHostKeyChecking=accept-new"
             $SSH "$DEPLOY_HOST" "mkdir -p '$DEPLOY_DIR'"
-            rsync -az --delete --exclude='.env' --exclude='/app/data/' -e "$SSH" app docker-compose.yml "$DEPLOY_HOST:$DEPLOY_DIR/"
+            rsync -az --delete --exclude='.env' --exclude='/app/data/' -e "$SSH" app bot docker-compose.yml "$DEPLOY_HOST:$DEPLOY_DIR/"
             $SSH "$DEPLOY_HOST" "cd '$DEPLOY_DIR' && docker compose up -d --build"
           '''
         }

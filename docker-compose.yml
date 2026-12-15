@@ -24,6 +24,20 @@ services:
       - SYNCTHING_URL=http://172.20.0.1:8384
     env_file: ./app/.env
 
+  claude-bot:
+    build: ./bot
+    container_name: claude-bot
+    restart: always
+    # Opt-in: COMPOSE_PROFILES=claude in .env naast dit bestand (en bot/.env invullen)
+    profiles: [claude]
+    # Geen privileges, sockets of host-mounts. Het dashboard bereikt hem op
+    # http://claude-bot:8080/alert (beveiligd met CLAUDE_BOT_TOKEN); geen gepubliceerde poort.
+    networks:
+      - proxy-dashboard
+    environment:
+      - TZ=Europe/Brussels
+    env_file: ./bot/.env
+
 networks:
   proxy-dashboard:
     name: proxy-dashboard
